@@ -119,13 +119,14 @@ const ExcelGenerator = (() => {
      *  (b) 原本是空的 numeric (t="n") → 改為 inlineStr
      */
     function patchStr(xml, cellRef, value) {
+        // 用函式當替換內容：使用者文字中的「$」（如 NT$、$1,200）不會被當成 $1/$2 群組代號而破壞 XML
         const esc = escXml(value);
         // (a) 已是 inlineStr
         const rxInline = new RegExp(
             `(<c r="${cellRef}"[^>]*t="inlineStr"[^>]*><is><t[^>]*>)[^<]*(</t></is></c>)`
         );
         if (rxInline.test(xml)) {
-            return xml.replace(rxInline, `$1${esc}$2`);
+            return xml.replace(rxInline, (m, a, b) => a + esc + b);
         }
         // (b) 空的 numeric 儲存格 <c r="..." s="..." t="n"></c>
         const rxEmptyN = new RegExp(
@@ -134,7 +135,7 @@ const ExcelGenerator = (() => {
         if (rxEmptyN.test(xml)) {
             return xml.replace(
                 rxEmptyN,
-                `$1$2t="inlineStr"$3<is><t xml:space="preserve">${esc}</t></is></c>`
+                (m, a, b, c) => `${a}${b}t="inlineStr"${c}<is><t xml:space="preserve">` + esc + '</t></is></c>'
             );
         }
         // (c) numeric 有值的儲存格 <c ...><v>...</v></c>
@@ -143,7 +144,7 @@ const ExcelGenerator = (() => {
         );
         return xml.replace(
             rxNumV,
-            `$1$2t="inlineStr"$3<is><t xml:space="preserve">${esc}</t></is></c>`
+            (m, a, b, c) => `${a}${b}t="inlineStr"${c}<is><t xml:space="preserve">` + esc + '</t></is></c>'
         );
     }
 
