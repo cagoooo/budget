@@ -1,12 +1,12 @@
 # 動支及黏存單自動產生系統
 
-> 桃園市龍潭區石門國民小學 — 開源行政工具　　![版本](https://img.shields.io/badge/版本-v1.5.0-blue) ![授權](https://img.shields.io/badge/授權-MIT-green)
+> 桃園市龍潭區石門國民小學 — 開源行政工具　　![版本](https://img.shields.io/badge/版本-v1.5.1-blue) ![授權](https://img.shields.io/badge/授權-MIT-green)
 >
 > Made with 💝 by [阿凱老師](https://cagoooo.github.io/Akai/)
 
 🌐 **線上使用：[動支及黏存單自動產生系統](https://cagoooo.github.io/budget/)**
 
-> 📌 **目前版本：v1.5.0**（版本管理自 2026-09-06 起，依據 `version.json`）
+> 📌 **目前版本：v1.5.1**（版本管理自 2026-09-06 起，依據 `version.json`）
 
 上傳廠商報價單 PDF，自動解析品項，一鍵產出格式完整的動支及黏存單 Excel 檔案。
 
@@ -136,6 +136,7 @@ Budget/
 
 | 版本 | 日期 | 內容 |
 |------|------|------|
+| v1.5.1 | 2026-12-05 | 以 81 份實際報價單做 Playwright 批次測試後修正解析：逐字分開的 PDF（振元、全威）可正確辨識；支援「1 台」數量格式、「數 量」表頭、折扣負號、「總價(含稅)」等合計寫法；排除電話／Email 等頁腳雜訊；修正掃描版 OCR 引擎版本錯誤（v4→v5）並改為嚴格比對；密碼保護 PDF 顯示明確提示 |
 | v1.5.0 | 2026-12-05 | 代收代辦二級科目補齊（7 個一級、485 筆子目，依會計室 1151130 子目表）；新增一級「離職儲金」；子目資料獨立為 `js/agency-items.js`，會計室更新後執行 `py -3.12 tools/update_agency_items.py` 即可重新產生 |
 | v1.4.0 | 2026-03-23 | 掃描版 PDF OCR 支援（Tesseract.js，按需載入）；超過 8 筆品項 UI 警告；LocalStorage 記憶上次填寫的單位別、表單類型、預算科目 |
 | v1.3.0 | 2026-03-23 | 靜態模式改用 JSZip 直接修補 XML，根除 ExcelJS 產出 XML 損壞問題；加入版權 footer |

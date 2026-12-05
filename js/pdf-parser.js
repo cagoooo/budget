@@ -28,6 +28,33 @@ const PDFParser = (() => {
     }
 
     /**
+     * 合併同一列上緊貼的「單字」文字塊
+     * 部分廠商（振元、全威等）的 PDF 每個字都是獨立文字塊，例如「數」「量」、「1」「9」「5」「0」「元」，
+     * 導致表頭關鍵字與金額無法辨識。只合併「單一字元」彼此相鄰且間距小於半個字寬的情況，避免影響一般 PDF。
+     */
+    function mergeCharItems(items) {
+        const list = items.filter(it => it.str && it.str.trim())
+            .map(it => ({ ...it, transform: [...it.transform], _single: it.str.trim().length === 1 }))
+            .sort((a, b) => (b.transform[5] - a.transform[5]) || (a.transform[4] - b.transform[4]));
+        const out = [];
+        for (const it of list) {
+            const prev = out[out.length - 1];
+            if (prev && prev._single && it._single &&
+                Math.abs(prev.transform[5] - it.transform[5]) < 1.5) {
+                const size = Math.hypot(it.transform[0], it.transform[1]) || it.height || 10;
+                const gap = it.transform[4] - (prev.transform[4] + (prev.width || 0));
+                if (gap > -2 && gap < size * 0.6) {
+                    prev.str = prev.str.trim() + it.str.trim();
+                    prev.width = it.transform[4] + (it.width || 0) - prev.transform[4];
+                    continue;
+                }
+            }
+            out.push(it);
+        }
+        return out;
+    }
+
+    /**
      * 將文字項目依 Y 座標分群為列
      */
     function groupIntoRows(items) {
@@ -85,7 +112,8 @@ const PDFParser = (() => {
         // 擷取廠商名稱（通常在第一行或包含「公司」的行）
         for (const text of textRows) {
             if (text.match(/有限公司|股份有限公司|企業社|工程行/) && !text.includes('確認')) {
-                const match = text.match(/([^\s]+(?:有限公司|股份有限公司|企業社|工程行))/);
+                // 排除「戶名：」「廠商：」等標籤前綴
+                const match = text.match(/([^\s：:]+(?:有限公司|股份有限公司|企業社|工程行))/);
                 if (match) {
                     result.vendorName = match[1];
                     break;
@@ -111,8 +139,11 @@ const PDFParser = (() => {
             }
         }
         if (result.totalAmount === 0) {
-            for (const text of textRows) {
-                const totalMatch = text.match(/合計金額[:\s]*([\d,]+)/);
+            // 例：合計NT$:53,036、總計（含稅）NT $30,000、總價(含稅) 50,000、含稅總價 $98,000；有「含稅」者優先
+            const totalRe = /(?:合計金額|總計|合計|總價)(?:[（(][^)）]*[)）])?(?:NT\$|\$|新台幣|新臺幣)?[:：]?(?:NT\$|\$)?([\d,]{2,})/;
+            const sorted = [...textRows].sort((a, b) => (/含稅/.test(b) ? 1 : 0) - (/含稅/.test(a) ? 1 : 0));
+            for (const text of sorted) {
+                const totalMatch = text.replace(/\s+/g, '').match(totalRe);
                 if (totalMatch) {
                     result.totalAmount = parseInt(totalMatch[1].replace(/,/g, ''), 10);
                     break;
@@ -125,7 +156,7 @@ const PDFParser = (() => {
         let endRowIdx = textRows.length;
 
         for (let i = 0; i < textRows.length; i++) {
-            const t = textRows[i];
+            const t = textRows[i].replace(/\s+/g, '');
             // 同一行有「品名」且有數量/單價/售價/小計其中一個即可
             if (t.includes('品') && t.includes('名') &&
                 (t.includes('數量') || t.includes('單位') || t.includes('單價') ||
@@ -151,7 +182,7 @@ const PDFParser = (() => {
         if (headerRowIdx === -1) {
             // 後備：服務型報價單（有「數量」+「單價」或「總價」，但無「品名」）
             for (let i = 0; i < textRows.length; i++) {
-                const t = textRows[i];
+                const t = textRows[i].replace(/\s+/g, '');
                 if (t.includes('數量') && (t.includes('單價') || t.includes('總價') || t.includes('金額'))) {
                     headerRowIdx = i;
                     break;
@@ -187,6 +218,13 @@ const PDFParser = (() => {
             // 跳過空白列與頁腳/條款文字（付款方式、交貨時間等）
             if (!text.trim() || text === '以下空白') continue;
             if (isFooterText(text)) continue;
+            // 規格條列（■處理器：…、■保固：三年）不併入品名，避免名稱過長
+            if (/^[■□●◆▪]/.test(text)) continue;
+            // 共同供應契約案號說明列（依台銀採購部案號：…）不併入品名
+            if (/^依台銀採購部/.test(text)) continue;
+            // 到了合計／總價列就結束品項區
+            const compact = text.replace(/\s+/g, '');
+            if (/^(總計|合計|總價|含稅總價|未稅總價)/.test(compact)) break;
 
             const rowY = row[0] ? row[0].transform[5] : null;
 
@@ -237,7 +275,7 @@ const PDFParser = (() => {
         const positions = {};
 
         for (const item of headerRow) {
-            const text = item.str.trim();
+            const text = item.str.replace(/\s+/g, '');
             const x = item.transform[4];
             if (text === '序') positions.seqX = x;
             if (text.includes('貨品編號')) positions.codeX = x;
@@ -334,7 +372,8 @@ const PDFParser = (() => {
         return /付款方式|匯款資料|交貨時間|有效期限|承辦業務|取消訂單|採購雙方|Signature/.test(text)
             || /帳號[：:]\s*\d/.test(text)
             || /銀行[：:]\s*[\u4e00-\u9fff]/.test(text)
-            || /^\d[・.、]\s*[\u4e00-\u9fff]/.test(text);  // 1・付款... 條款序號
+            || /^\d[・.、]\s*[\u4e00-\u9fff]/.test(text)   // 1・付款... 條款序號
+            || /電洽|業務窗口|客服窗口|[\w.-]+@[\w-]+\.[\w.]+/.test(text);  // 聯絡資訊（電話、Email）
     }
 
     /**
@@ -366,11 +405,24 @@ const PDFParser = (() => {
         let qty = 0;
         let price = 0;
         let subtotal = 0;
+        let negPrice = false;
 
         for (const item of row) {
             const x = item.transform[4];
             const text = item.str.trim();
             if (!text) continue;
+
+            // 數量與單位寫在同一格（例：「1 台」「2組」），位置介於數量欄與單價欄之間
+            const qtyUnit = text.match(/^(\d+(?:\.\d+)?)\s*[台個套式支張組份箱包瓶罐片條批件只顆把本盒]$/);
+            if (qtyUnit && qty === 0 && x >= bounds.qtyStart && x < bounds.priceStart) {
+                qty = parseFloat(qtyUnit[1]);
+                continue;
+            }
+            // 單價欄的負號獨立成塊（例：「-$」「1」）→ 折扣列
+            if (/^[-－−]\$?$/.test(text) && x >= bounds.priceStart - 15 && x < bounds.priceEnd) {
+                negPrice = true;
+                continue;
+            }
 
             // 根據 X 座標判斷此文字屬於哪個欄位
             if (x >= bounds.qtyStart && x < bounds.qtyEnd) {
@@ -399,6 +451,7 @@ const PDFParser = (() => {
             // 其他位置的文字（序號、貨品編號、單位、附註）直接忽略
         }
 
+        if (negPrice && price > 0) price = -price;
         const name = nameTexts.join(' ').trim();
         if (!name && qty === 0 && price === 0) return null;
         // 有數量或單價時仍回傳（品名可由相鄰列補入）
@@ -448,7 +501,7 @@ const PDFParser = (() => {
         return new Promise((resolve, reject) => {
             if (typeof Tesseract !== 'undefined') { resolve(); return; }
             const script = document.createElement('script');
-            script.src = 'https://unpkg.com/tesseract.js@4/dist/tesseract.min.js';
+            script.src = 'https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js';
             script.onload = resolve;
             script.onerror = () => reject(new Error('無法載入 OCR 引擎，請確認網路連線'));
             document.head.appendChild(script);
@@ -534,7 +587,14 @@ const PDFParser = (() => {
                 .map(m => parseFloat(m[1].replace(/,/g, '')))
                 .filter(n => !isNaN(n) && n > 0);
 
-            if (nums.length < 2) continue;
+            if (nums.length < 3) continue;
+            // 嚴格檢查：須找到「數量 × 單價 = 小計」的組合，否則多半是地址、電話、帳號等雜訊
+            let qi = -1;
+            for (let k = 0; k + 2 < nums.length && qi < 0; k++) {
+                const prod = nums[k] * nums[k + 1];
+                if (nums[k] <= 1000 && prod > 0 && Math.abs(prod - nums[k + 2]) <= Math.max(1, prod * 0.01)) qi = k;
+            }
+            if (qi < 0) continue;
 
             // 移除數字和單位詞，剩下的視為品名
             let name = line
@@ -549,9 +609,9 @@ const PDFParser = (() => {
             if (name.length >= 2) {
                 items.push({
                     name,
-                    quantity: nums[0],
-                    unitPrice: nums[1],
-                    subtotal: Math.round(nums[0] * nums[1])
+                    quantity: nums[qi],
+                    unitPrice: nums[qi + 1],
+                    subtotal: Math.round(nums[qi] * nums[qi + 1])
                 });
             }
         }
@@ -592,7 +652,16 @@ const PDFParser = (() => {
      * @param {Function} [onProgress] - 進度回呼 (message: string) => void
      */
     async function parse(file, onProgress) {
-        const textItems = await extractTextFromPDF(file);
+        let rawItems;
+        try {
+            rawItems = await extractTextFromPDF(file);
+        } catch (err) {
+            if (err && err.name === 'PasswordException') {
+                throw new Error('這份 PDF 有密碼保護，請先用 PDF 軟體解除密碼後再上傳');
+            }
+            throw err;
+        }
+        const textItems = mergeCharItems(rawItems);
 
         // A1：偵測掃描版 PDF，啟用 OCR
         if (isScannedPDF(textItems)) {
