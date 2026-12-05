@@ -118,6 +118,10 @@ Budget/
 
 ---
 
+### 實際報價單批次測試
+
+`tools/quote-test/` 可用 Playwright 把一整個資料夾的報價單 PDF 自動跑過「上傳 → 解析 → 產生 Excel」，並與上次的基準比對，改解析程式後用來檢查有沒有改壞。用法見 [tools/quote-test/README.md](tools/quote-test/README.md)。
+
 ## 雙模式說明
 
 | 功能 | 本地 Python 模式 | GitHub Pages 靜態模式 |

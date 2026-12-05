@@ -1,0 +1,14 @@
+{
+  "name": "budget-quote-test",
+  "private": true,
+  "description": "動支單系統：實際報價單批次測試（Playwright）",
+  "scripts": {
+    "test": "node run-tests.js",
+    "test:local": "node run-tests.js http://localhost:8000/",
+    "test:static": "set STATIC=1&& node run-tests.js http://localhost:8000/",
+    "analyze": "py -3.12 analyze.py"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
+}
