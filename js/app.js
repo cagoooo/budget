@@ -35,14 +35,8 @@ document.addEventListener('DOMContentLoaded', () => {
             '其他設備': ['514購置機械及設備','516購置什項設備'],
             '無形資產': ['521購置電腦軟體']
         },
-        '代收代辦': {
-            '應付代收款': [],
-            '押標金': [],
-            '履約保證金': [],
-            '保固金': [],
-            '暫收及待結轉帳項': [],
-            '應付保證品': []
-        }
+        // 代收代辦子目：來自 js/agency-items.js（由 tools/update_agency_items.py 從會計室子目表產生）
+        '代收代辦': window.AGENCY_CATEGORIES || {}
     };
 
     // 狀態
